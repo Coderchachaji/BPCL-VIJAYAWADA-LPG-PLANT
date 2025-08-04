@@ -1,0 +1,1762 @@
+<!DOCTYPE html>
+<html>
+<head>
+    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    
+        <script>
+            L_NO_TOUCH = false;
+            L_DISABLE_3D = false;
+        </script>
+    
+    <style>html, body {width: 100%;height: 100%;margin: 0;padding: 0;}</style>
+    <style>#map {position:absolute;top:0;bottom:0;right:0;left:0;}</style>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://netdna.bootstrapcdn.com/bootstrap/3.0.0/css/bootstrap-glyphicons.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_de802d95e69e7297cb6bd20d1c0a27c4 {
+                    position: relative;
+                    width: 100.0%;
+                    height: 100.0%;
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            </style>
+        
+</head>
+<body>
+    
+    
+            <div style="position: fixed; 
+                        top: 10px; right: 10px; width: 150px;
+                        border:2px solid grey; z-index:9999; font-size:14px;
+                        background-color: white;
+                        padding: 10px;
+                        border-radius: 5px;">
+                <h4 style="margin-bottom: 10px;">Legend</h4>
+                <div style="margin-bottom: 5px;"><i class="fa fa-plus fa-lg" style="color:red"></i> Hospital</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-shield fa-lg" style="color:blue"></i> Police</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-gas-pump fa-lg" style="color:orange"></i> Gas Station</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-train fa-lg" style="color:purple"></i> Train Station</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-refresh fa-lg" style="color:yellow"></i> Turn</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-exclamation-triangle fa-lg" style="color:red"></i> Blind Spot</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-flag fa-lg" style="color:green"></i> Start</div>
+                <div><i class="fa fa-flag-checkered fa-lg" style="color:red"></i> End</div>
+            </div>
+        
+    
+        <div id="gps-tracking" style="
+            position: fixed; 
+            top: 10px; 
+            right: 10px; 
+            background: white; 
+            padding: 10px; 
+            border: 1px solid #ccc; 
+            z-index: 1000; 
+            font-family: Arial, sans-serif;
+        ">
+            <button id="start-tracking" style="
+                background-color: green; 
+                color: white; 
+                border: none; 
+                padding: 10px; 
+                margin-bottom: 10px;
+                cursor: pointer;
+            ">Start Tracking</button>
+            <div id="gps-status">GPS: Not Connected</div>
+            <div id="gps-coordinates"></div>
+            <div id="tracking-info"></div>
+        </div>
+        <script>
+        function initGPS() {
+            const startButton = document.getElementById('start-tracking');
+            const gpsStatus = document.getElementById('gps-status');
+            const gpsCoordinates = document.getElementById('gps-coordinates');
+            const trackingInfo = document.getElementById('tracking-info');
+            let userMarker = null;
+            let trackingStarted = false;
+            let trackingStartTime = null;
+            let totalDistance = 0;
+            let previousPosition = null;
+
+            function updateGPSMarker(lat, lon) {
+                if (!userMarker) {
+                    userMarker = L.marker([lat, lon], {
+                        icon: L.divIcon({
+                            className: 'custom-gps-marker',
+                            html: `<div style="
+                                width: 30px; 
+                                height: 30px; 
+                                background-color: green; 
+                                border-radius: 50%; 
+                                border: 3px solid white;
+                                box-shadow: 0 0 15px rgba(0,255,0,0.5);
+                            "></div>`,
+                            iconSize: [30, 30],
+                            iconAnchor: [15, 15]
+                        })
+                    }).addTo(map);
+                } else {
+                    // Calculate distance moved
+                    if (previousPosition && trackingStarted) {
+                        const distanceMoved = L.latLng([lat, lon]).distanceTo(previousPosition);
+                        totalDistance += distanceMoved;
+                    }
+                    
+                    userMarker.setLatLng([lat, lon]);
+                    previousPosition = L.latLng([lat, lon]);
+                }
+                
+                // Center map on current location
+                map.setView([lat, lon], map.getZoom());
+            }
+
+            startButton.addEventListener('click', function() {
+                if (!trackingStarted) {
+                    trackingStarted = true;
+                    trackingStartTime = new Date();
+                    startButton.textContent = 'Stop Tracking';
+                    startButton.style.backgroundColor = 'red';
+                    trackingInfo.innerHTML = 'Tracking started...';
+                } else {
+                    trackingStarted = false;
+                    const trackingDuration = (new Date() - trackingStartTime) / 1000 / 60; // minutes
+                    trackingInfo.innerHTML = `
+                        Tracking stopped<br>
+                        Duration: ${trackingDuration.toFixed(2)} minutes<br>
+                        Total Distance: ${(totalDistance / 1000).toFixed(2)} km
+                    `;
+                    startButton.textContent = 'Start Tracking';
+                    startButton.style.backgroundColor = 'green';
+                }
+            });
+
+            if ('geolocation' in navigator) {
+                navigator.geolocation.watchPosition(
+                    function(position) {
+                        const lat = position.coords.latitude;
+                        const lon = position.coords.longitude;
+                        const accuracy = position.coords.accuracy;
+
+                        updateGPSMarker(lat, lon);
+                        
+                        gpsStatus.innerHTML = 'GPS: Connected';
+                        gpsCoordinates.innerHTML = `
+                            Latitude: ${lat.toFixed(6)}<br>
+                            Longitude: ${lon.toFixed(6)}<br>
+                            Accuracy: ${accuracy.toFixed(2)} meters
+                        `;
+
+                        if (trackingStarted) {
+                            trackingInfo.innerHTML = `
+                                Tracking Active<br>
+                                Total Distance: ${(totalDistance / 1000).toFixed(2)} km
+                            `;
+                        }
+                    },
+                    function(error) {
+                        gpsStatus.innerHTML = `GPS Error: ${error.message}`;
+                        console.error('Geolocation error:', error);
+                    },
+                    {
+                        enableHighAccuracy: true,
+                        maximumAge: 30000,
+                        timeout: 27000
+                    }
+                );
+            } else {
+                gpsStatus.innerHTML = 'Geolocation not supported';
+            }
+        }
+
+        // Initialize GPS tracking after map load
+        map.whenReady(initGPS);
+        </script>
+        
+    
+        <div id="gps-tracking" style="
+            position: fixed; 
+            top: 10px; 
+            right: 10px; 
+            background: white; 
+            padding: 10px; 
+            border: 1px solid #ccc; 
+            z-index: 1000; 
+            font-family: Arial, sans-serif;
+        ">
+            <button id="start-tracking">Start Tracking</button>
+            <div id="gps-status">GPS: Disconnected</div>
+        </div>
+        <script>
+        var userMarker = null;
+        document.getElementById('start-tracking').addEventListener('click', function() {
+            if ('geolocation' in navigator) {
+                navigator.geolocation.watchPosition(function(position) {
+                    var lat = position.coords.latitude;
+                    var lon = position.coords.longitude;
+                    
+                    document.getElementById('gps-status').innerHTML = 
+                        `GPS: Active (${lat.toFixed(6)}, ${lon.toFixed(6)})`;
+                    
+                    if (!userMarker) {
+                        userMarker = L.marker([lat, lon]).addTo(map);
+                    } else {
+                        userMarker.setLatLng([lat, lon]);
+                    }
+                    
+                    map.setView([lat, lon], map.getZoom());
+                });
+            }
+        });
+        </script>
+        
+    
+            <div class="folium-map" id="map_de802d95e69e7297cb6bd20d1c0a27c4" ></div>
+        
+</body>
+<script>
+    
+    
+            var map_de802d95e69e7297cb6bd20d1c0a27c4 = L.map(
+                "map_de802d95e69e7297cb6bd20d1c0a27c4",
+                {
+                    center: [16.9434251, 82.2652411],
+                    crs: L.CRS.EPSG3857,
+                    zoom: 12,
+                    zoomControl: true,
+                    preferCanvas: false,
+                }
+            );
+
+            
+
+        
+    
+            var tile_layer_8aa276480d90dcafdc0dc4a438268ca9 = L.tileLayer(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {"attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors", "detectRetina": false, "maxNativeZoom": 19, "maxZoom": 19, "minZoom": 0, "noWrap": false, "opacity": 1, "subdomains": "abc", "tms": false}
+            );
+        
+    
+            tile_layer_8aa276480d90dcafdc0dc4a438268ca9.addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var poly_line_062b1187f5aff6b4b2e22a840089487d = L.polyline(
+                [[16.94334, 82.2649], [16.94488, 82.26404], [16.94536, 82.26371], [16.94491, 82.26283], [16.94334, 82.25978], [16.94259, 82.25839], [16.94113, 82.2572], [16.93997, 82.25623], [16.94043, 82.25034], [16.94038, 82.24967], [16.93996, 82.24886], [16.94001, 82.24834], [16.94036, 82.24719], [16.94129, 82.24617], [16.94221, 82.24489], [16.94251, 82.24418], [16.94251, 82.24401], [16.94236, 82.2439], [16.94177, 82.24406], [16.94162, 82.24387], [16.94144, 82.24311], [16.94169, 82.24081], [16.94214, 82.23804], [16.9427, 82.23578], [16.94319, 82.23584], [16.9452, 82.23605], [16.94536, 82.23364], [16.94355, 82.23355], [16.94235, 82.23329], [16.94132, 82.23306], [16.94084, 82.23288], [16.93999, 82.23287], [16.93954, 82.23288], [16.93661, 82.233], [16.93615, 82.23305], [16.93495, 82.2335], [16.93353, 82.23369], [16.93236, 82.23394], [16.93049, 82.23445], [16.92642, 82.23545], [16.92541, 82.23569], [16.92433, 82.23628], [16.92275, 82.23732], [16.92121, 82.23802], [16.91987, 82.23858], [16.91908, 82.23873], [16.91579, 82.23861], [16.91552, 82.23859], [16.91244, 82.23893], [16.9102, 82.23936], [16.90976, 82.23936], [16.90912, 82.23923], [16.90816, 82.23886], [16.90757, 82.23843], [16.90692, 82.23784], [16.90642, 82.23753], [16.90503, 82.23697], [16.90387, 82.23682], [16.90067, 82.23652], [16.89956, 82.23635], [16.89714, 82.23535], [16.89579, 82.23511], [16.89445, 82.23491], [16.89242, 82.23474], [16.89135, 82.23463], [16.88966, 82.23433], [16.88664, 82.23386], [16.88589, 82.23385], [16.88421, 82.23426], [16.883, 82.23424], [16.8793, 82.23384], [16.87796, 82.23363], [16.877, 82.23333], [16.87595, 82.23301], [16.87482, 82.23283], [16.87288, 82.23261], [16.87067, 82.23246], [16.86908, 82.23243], [16.86684, 82.23182], [16.86545, 82.23146], [16.86422, 82.23137], [16.86156, 82.23116], [16.85921, 82.23105], [16.85784, 82.23099], [16.85627, 82.23119], [16.85399, 82.23095], [16.85295, 82.2307], [16.85213, 82.23052], [16.85126, 82.23048], [16.84828, 82.2305], [16.84051, 82.23041], [16.83813, 82.23041], [16.83645, 82.23056], [16.83311, 82.23054], [16.83032, 82.23058], [16.8271, 82.23089], [16.82581, 82.231], [16.82492, 82.23118], [16.82414, 82.23157], [16.82271, 82.2327], [16.82201, 82.23366], [16.82118, 82.23491], [16.82063, 82.23531], [16.82016, 82.23548], [16.81585, 82.23538], [16.81468, 82.2356], [16.81361, 82.23554], [16.81233, 82.23595], [16.80936, 82.23672], [16.80692, 82.23747], [16.80578, 82.23774], [16.80309, 82.23894], [16.80242, 82.2395], [16.80207, 82.23992], [16.80132, 82.24081], [16.80061, 82.24152], [16.79932, 82.24225], [16.79895, 82.24243], [16.79788, 82.24281], [16.79709, 82.24285], [16.796, 82.24258], [16.79422, 82.24146], [16.79143, 82.2396], [16.78904, 82.23791], [16.78789, 82.23718], [16.7873, 82.23695], [16.78326, 82.236], [16.78134, 82.23551], [16.78079, 82.23526], [16.77989, 82.23466], [16.7772, 82.23256], [16.7742, 82.23039], [16.77378, 82.23011], [16.77225, 82.22938], [16.77039, 82.22888], [16.7691, 82.22872], [16.76762, 82.22875], [16.7652, 82.22929], [16.76332, 82.22965], [16.76157, 82.2299], [16.76101, 82.23012], [16.76021, 82.2308], [16.75967, 82.2312], [16.75818, 82.23199], [16.75719, 82.2326], [16.75665, 82.23289], [16.75613, 82.23298], [16.75553, 82.23288], [16.75458, 82.23221], [16.75402, 82.23162], [16.75346, 82.23063], [16.75327, 82.22983], [16.75311, 82.2277], [16.753, 82.22599], [16.753, 82.22322], [16.75324, 82.2209], [16.7537, 82.21903], [16.75392, 82.21763], [16.75376, 82.21617], [16.75344, 82.21515], [16.75278, 82.214], [16.75022, 82.2108], [16.7485, 82.20858], [16.74758, 82.20765], [16.74676, 82.20703], [16.74616, 82.20669], [16.74505, 82.20611], [16.74296, 82.20503], [16.74031, 82.20369], [16.73953, 82.20334], [16.73774, 82.20281], [16.73446, 82.20255], [16.73115, 82.20235], [16.7253, 82.20193], [16.7104, 82.20094], [16.70859, 82.20078], [16.70791, 82.20057], [16.7074, 82.20027], [16.70678, 82.19972], [16.70281, 82.19386], [16.69976, 82.18925], [16.69944, 82.18844], [16.69931, 82.18771], [16.69937, 82.1852], [16.69916, 82.18418], [16.69878, 82.18339], [16.69839, 82.18285], [16.69631, 82.18027], [16.69317, 82.17627], [16.69263, 82.17556], [16.69237, 82.17483], [16.6921, 82.17409], [16.69189, 82.17377], [16.69093, 82.17289], [16.69011, 82.17206], [16.68961, 82.17144], [16.68917, 82.17123], [16.68841, 82.17122], [16.68701, 82.17102], [16.68634, 82.17081], [16.6853, 82.1703], [16.68401, 82.16922], [16.6828, 82.16776], [16.6819, 82.16676], [16.68122, 82.16619], [16.67903, 82.16463], [16.67808, 82.16358], [16.6759, 82.16075], [16.6736, 82.15742], [16.67304, 82.15645], [16.67286, 82.15584], [16.6724, 82.15396], [16.67215, 82.15252], [16.67226, 82.148], [16.67224, 82.14743], [16.67233, 82.14688], [16.6724, 82.14566], [16.67235, 82.14467], [16.67223, 82.14408], [16.67197, 82.14343], [16.67116, 82.14227], [16.67017, 82.14125], [16.66941, 82.14038], [16.66913, 82.13979], [16.66848, 82.13796], [16.6679, 82.137], [16.66667, 82.1356], [16.66513, 82.13455], [16.66412, 82.13377], [16.66233, 82.13147], [16.66055, 82.12896], [16.65976, 82.12767], [16.65944, 82.12679], [16.65921, 82.12559], [16.65904, 82.12476], [16.65855, 82.12372], [16.65788, 82.12318], [16.65644, 82.12233], [16.65562, 82.12173], [16.655, 82.12113], [16.653, 82.11913], [16.65257, 82.1184], [16.65186, 82.11658], [16.65106, 82.11487], [16.65045, 82.11383], [16.64981, 82.11232], [16.64938, 82.11088], [16.64838, 82.10734], [16.64801, 82.10604], [16.64735, 82.10405], [16.64651, 82.10212], [16.64544, 82.10034], [16.64407, 82.09862], [16.64265, 82.09715], [16.64134, 82.09605], [16.64007, 82.0952], [16.63872, 82.09443], [16.6373, 82.09382], [16.63419, 82.09284], [16.63137, 82.09203], [16.63083, 82.09177], [16.62973, 82.09103], [16.62901, 82.09038], [16.62817, 82.08939], [16.62666, 82.08709], [16.6252, 82.08531], [16.62349, 82.08342], [16.62194, 82.0822], [16.62109, 82.08142], [16.61936, 82.07856], [16.61767, 82.07558], [16.61607, 82.07223], [16.61558, 82.07126], [16.61488, 82.07021], [16.61438, 82.06925], [16.61403, 82.06877], [16.61352, 82.06838], [16.61268, 82.06811], [16.61208, 82.06753], [16.61129, 82.06625], [16.60997, 82.06487], [16.60949, 82.0642], [16.60893, 82.06365], [16.60819, 82.06299], [16.6079, 82.06245], [16.60708, 82.06052], [16.60684, 82.05934], [16.6063, 82.05799], [16.60546, 82.05595], [16.60509, 82.05452], [16.60487, 82.05313], [16.60407, 82.05129], [16.60321, 82.04983], [16.60179, 82.04766], [16.60112, 82.04682], [16.60033, 82.04551], [16.59962, 82.04367], [16.59873, 82.04161], [16.59836, 82.04039], [16.5978, 82.0396], [16.5966, 82.03884], [16.59599, 82.03806], [16.59515, 82.03693], [16.59409, 82.03575], [16.59322, 82.03456], [16.59271, 82.03404], [16.59217, 82.0334], [16.59191, 82.03317], [16.59175, 82.03275], [16.58959, 82.02591], [16.58953, 82.02558], [16.58978, 82.02297], [16.58975, 82.02277], [16.58918, 82.02215], [16.58727, 82.02009], [16.58581, 82.01872], [16.58546, 82.01848], [16.58583, 82.01775], [16.5871, 82.0148], [16.58842, 82.01152], [16.58911, 82.00977], [16.58923, 82.00948], [16.58941, 82.00893], [16.58931, 82.0089], [16.58905, 82.00881], [16.58823, 82.00855], [16.58686, 82.00788], [16.5837, 82.00629]],
+                {"bubblingMouseEvents": true, "color": "blue", "dashArray": null, "dashOffset": null, "fill": false, "fillColor": "blue", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 0.8, "smoothFactor": 1.0, "stroke": true, "weight": 5}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var circle_marker_4bef80f006ec0214196faded2916cf22 = L.circleMarker(
+                [16.94488, 82.26404],
+                {"bubblingMouseEvents": true, "color": "red", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "red", "fillOpacity": 0.3, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 10, "stroke": true, "weight": 3}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var marker_9fa7396e3f3eca7d6f3fbfac5db308bb = L.marker(
+                [16.94488, 82.26404],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_e3ff4ca354baa0c7bf0818875b37205c = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "exclamation-triangle", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_9fa7396e3f3eca7d6f3fbfac5db308bb.setIcon(icon_e3ff4ca354baa0c7bf0818875b37205c);
+        
+    
+        var popup_f0cb2d31ac927e948cc71b304441ef61 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_ff140450594734a2e25473225019496e = $(`<div id="html_ff140450594734a2e25473225019496e" style="width: 100.0%; height: 100.0%;">                         <div style="font-family: Arial, sans-serif;">                             <h4 style="color: red;">⚠️ BLIND SPOT WARNING ⚠️</h4>                             <b>Turn Angle:</b> 60.4°<br>                             <b>Hazard Level:</b> High<br>                             <small>Exercise extreme caution!</small>                         </div>                     </div>`)[0];
+                popup_f0cb2d31ac927e948cc71b304441ef61.setContent(html_ff140450594734a2e25473225019496e);
+            
+        
+
+        marker_9fa7396e3f3eca7d6f3fbfac5db308bb.bindPopup(popup_f0cb2d31ac927e948cc71b304441ef61)
+        ;
+
+        
+    
+    
+            var circle_marker_f90f4c372b19fa0c33ab0d4102d95a10 = L.circleMarker(
+                [16.94536, 82.26371],
+                {"bubblingMouseEvents": true, "color": "red", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "red", "fillOpacity": 0.3, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 10, "stroke": true, "weight": 3}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var marker_6b7932b017032b2c49de3db7d18b5148 = L.marker(
+                [16.94536, 82.26371],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_b0c7cbc6ffc25ac7c77d8ae923a91d37 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "exclamation-triangle", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_6b7932b017032b2c49de3db7d18b5148.setIcon(icon_b0c7cbc6ffc25ac7c77d8ae923a91d37);
+        
+    
+        var popup_80214960f2f43893540315c6abea8884 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_5f0042d9a8f5e6c6d89e54d98f2fa9c4 = $(`<div id="html_5f0042d9a8f5e6c6d89e54d98f2fa9c4" style="width: 100.0%; height: 100.0%;">                         <div style="font-family: Arial, sans-serif;">                             <h4 style="color: red;">⚠️ BLIND SPOT WARNING ⚠️</h4>                             <b>Turn Angle:</b> 84.9°<br>                             <b>Hazard Level:</b> High<br>                             <small>Exercise extreme caution!</small>                         </div>                     </div>`)[0];
+                popup_80214960f2f43893540315c6abea8884.setContent(html_5f0042d9a8f5e6c6d89e54d98f2fa9c4);
+            
+        
+
+        marker_6b7932b017032b2c49de3db7d18b5148.bindPopup(popup_80214960f2f43893540315c6abea8884)
+        ;
+
+        
+    
+    
+            var marker_665a1a40e7da388b1bd30aa03062faea = L.marker(
+                [16.94113, 82.2572],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_2af33928dfe9ef8527dbe01aa71100d9 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "refresh", "iconColor": "white", "markerColor": "yellow", "prefix": "fa"}
+            );
+            marker_665a1a40e7da388b1bd30aa03062faea.setIcon(icon_2af33928dfe9ef8527dbe01aa71100d9);
+        
+    
+        var popup_4e0278fd5b7657d0a044526c4a753bef = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_bc88decbd55ca42f1e6667acac288e30 = $(`<div id="html_bc88decbd55ca42f1e6667acac288e30" style="width: 100.0%; height: 100.0%;">Turn Angle: 46.0°</div>`)[0];
+                popup_4e0278fd5b7657d0a044526c4a753bef.setContent(html_bc88decbd55ca42f1e6667acac288e30);
+            
+        
+
+        marker_665a1a40e7da388b1bd30aa03062faea.bindPopup(popup_4e0278fd5b7657d0a044526c4a753bef)
+        ;
+
+        
+    
+    
+            var marker_162862db8f23029d875d13451b0b68af = L.marker(
+                [16.93997, 82.25623],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_739554de169919ee5d44c3ec16293276 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "refresh", "iconColor": "white", "markerColor": "yellow", "prefix": "fa"}
+            );
+            marker_162862db8f23029d875d13451b0b68af.setIcon(icon_739554de169919ee5d44c3ec16293276);
+        
+    
+        var popup_6a3eb803607aea587c2f40e0bd4cdc96 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_c3b1ba15058d8c9497bb35cf29ca1acd = $(`<div id="html_c3b1ba15058d8c9497bb35cf29ca1acd" style="width: 100.0%; height: 100.0%;">Turn Angle: 55.1°</div>`)[0];
+                popup_6a3eb803607aea587c2f40e0bd4cdc96.setContent(html_c3b1ba15058d8c9497bb35cf29ca1acd);
+            
+        
+
+        marker_162862db8f23029d875d13451b0b68af.bindPopup(popup_6a3eb803607aea587c2f40e0bd4cdc96)
+        ;
+
+        
+    
+    
+            var marker_b2867b14edfef7d79a5af16a676ce976 = L.marker(
+                [16.93996, 82.24886],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_1417327827e995451d1655646e664f93 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "refresh", "iconColor": "white", "markerColor": "yellow", "prefix": "fa"}
+            );
+            marker_b2867b14edfef7d79a5af16a676ce976.setIcon(icon_1417327827e995451d1655646e664f93);
+        
+    
+        var popup_7cf0544023bccd629ae864134dc74078 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_be0668dfd330a871b3a601736b09eba0 = $(`<div id="html_be0668dfd330a871b3a601736b09eba0" style="width: 100.0%; height: 100.0%;">Turn Angle: 42.5°</div>`)[0];
+                popup_7cf0544023bccd629ae864134dc74078.setContent(html_be0668dfd330a871b3a601736b09eba0);
+            
+        
+
+        marker_b2867b14edfef7d79a5af16a676ce976.bindPopup(popup_7cf0544023bccd629ae864134dc74078)
+        ;
+
+        
+    
+    
+            var marker_a1b9a06be202ddc3fe138944a49b5c15 = L.marker(
+                [16.94251, 82.24418],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_5e63dea2e8f007dec0dc8ee4b6c388ab = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "refresh", "iconColor": "white", "markerColor": "yellow", "prefix": "fa"}
+            );
+            marker_a1b9a06be202ddc3fe138944a49b5c15.setIcon(icon_5e63dea2e8f007dec0dc8ee4b6c388ab);
+        
+    
+        var popup_266870dabc49e2a370d7869e8908e4b0 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_922640a582017b312cc78fd4864c7da1 = $(`<div id="html_922640a582017b312cc78fd4864c7da1" style="width: 100.0%; height: 100.0%;">Turn Angle: 53.1°</div>`)[0];
+                popup_266870dabc49e2a370d7869e8908e4b0.setContent(html_922640a582017b312cc78fd4864c7da1);
+            
+        
+
+        marker_a1b9a06be202ddc3fe138944a49b5c15.bindPopup(popup_266870dabc49e2a370d7869e8908e4b0)
+        ;
+
+        
+    
+    
+            var circle_marker_4d95a29c6001aa29671f2504cb0ec20c = L.circleMarker(
+                [16.94177, 82.24406],
+                {"bubblingMouseEvents": true, "color": "red", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "red", "fillOpacity": 0.3, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 10, "stroke": true, "weight": 3}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var marker_a7d8f622f3e8c4ed7924c70e3c7cbbb4 = L.marker(
+                [16.94177, 82.24406],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_f444ce176422c8f839950f41affc1c26 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "exclamation-triangle", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_a7d8f622f3e8c4ed7924c70e3c7cbbb4.setIcon(icon_f444ce176422c8f839950f41affc1c26);
+        
+    
+        var popup_c8cc354edbe1cec3993e2ba729c7cfe6 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_26080c3a74b5378823175a1518d2fd19 = $(`<div id="html_26080c3a74b5378823175a1518d2fd19" style="width: 100.0%; height: 100.0%;">                         <div style="font-family: Arial, sans-serif;">                             <h4 style="color: red;">⚠️ BLIND SPOT WARNING ⚠️</h4>                             <b>Turn Angle:</b> 84.6°<br>                             <b>Hazard Level:</b> High<br>                             <small>Exercise extreme caution!</small>                         </div>                     </div>`)[0];
+                popup_c8cc354edbe1cec3993e2ba729c7cfe6.setContent(html_26080c3a74b5378823175a1518d2fd19);
+            
+        
+
+        marker_a7d8f622f3e8c4ed7924c70e3c7cbbb4.bindPopup(popup_c8cc354edbe1cec3993e2ba729c7cfe6)
+        ;
+
+        
+    
+    
+            var circle_marker_b993ce112503ce2e70ab41276bdb78e7 = L.circleMarker(
+                [16.9427, 82.23578],
+                {"bubblingMouseEvents": true, "color": "red", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "red", "fillOpacity": 0.3, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 10, "stroke": true, "weight": 3}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var marker_f283b0e82a420386dcf06360c3d4ae0d = L.marker(
+                [16.9427, 82.23578],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_b7ebaf5932b5a76b74b697da975bbd47 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "exclamation-triangle", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_f283b0e82a420386dcf06360c3d4ae0d.setIcon(icon_b7ebaf5932b5a76b74b697da975bbd47);
+        
+    
+        var popup_63337927d4fc07ca1a10221c6210b183 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_06a6c3636bee4583169ca044657934aa = $(`<div id="html_06a6c3636bee4583169ca044657934aa" style="width: 100.0%; height: 100.0%;">                         <div style="font-family: Arial, sans-serif;">                             <h4 style="color: red;">⚠️ BLIND SPOT WARNING ⚠️</h4>                             <b>Turn Angle:</b> 81.4°<br>                             <b>Hazard Level:</b> High<br>                             <small>Exercise extreme caution!</small>                         </div>                     </div>`)[0];
+                popup_63337927d4fc07ca1a10221c6210b183.setContent(html_06a6c3636bee4583169ca044657934aa);
+            
+        
+
+        marker_f283b0e82a420386dcf06360c3d4ae0d.bindPopup(popup_63337927d4fc07ca1a10221c6210b183)
+        ;
+
+        
+    
+    
+            var marker_97ce9163f74ae5ab4fc514f5b9d671b2 = L.marker(
+                [16.94319, 82.23584],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_fa10ed8131c5dbc310fb57d9597acf86 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "refresh", "iconColor": "white", "markerColor": "yellow", "prefix": "fa"}
+            );
+            marker_97ce9163f74ae5ab4fc514f5b9d671b2.setIcon(icon_fa10ed8131c5dbc310fb57d9597acf86);
+        
+    
+        var popup_081c8ebec1563af6e557580bdc9d6aec = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_bafd8b1d1f01fe67f0550a482081f336 = $(`<div id="html_bafd8b1d1f01fe67f0550a482081f336" style="width: 100.0%; height: 100.0%;">Turn Angle: 50.8°</div>`)[0];
+                popup_081c8ebec1563af6e557580bdc9d6aec.setContent(html_bafd8b1d1f01fe67f0550a482081f336);
+            
+        
+
+        marker_97ce9163f74ae5ab4fc514f5b9d671b2.bindPopup(popup_081c8ebec1563af6e557580bdc9d6aec)
+        ;
+
+        
+    
+    
+            var circle_marker_52c5c81383fb2dc2849a350fd538d61e = L.circleMarker(
+                [16.9452, 82.23605],
+                {"bubblingMouseEvents": true, "color": "red", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "red", "fillOpacity": 0.3, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 10, "stroke": true, "weight": 3}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var marker_e58eb2b36919ced7393b4340e861c9fe = L.marker(
+                [16.9452, 82.23605],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_7c6738555ed34f0718e85603d19e090b = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "exclamation-triangle", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_e58eb2b36919ced7393b4340e861c9fe.setIcon(icon_7c6738555ed34f0718e85603d19e090b);
+        
+    
+        var popup_6e9c6cbed23fffd58c488d8f223d7d5f = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_54dc705b0a99c0e7a2014328fa01a301 = $(`<div id="html_54dc705b0a99c0e7a2014328fa01a301" style="width: 100.0%; height: 100.0%;">                         <div style="font-family: Arial, sans-serif;">                             <h4 style="color: red;">⚠️ BLIND SPOT WARNING ⚠️</h4>                             <b>Turn Angle:</b> 130.3°<br>                             <b>Hazard Level:</b> High<br>                             <small>Exercise extreme caution!</small>                         </div>                     </div>`)[0];
+                popup_6e9c6cbed23fffd58c488d8f223d7d5f.setContent(html_54dc705b0a99c0e7a2014328fa01a301);
+            
+        
+
+        marker_e58eb2b36919ced7393b4340e861c9fe.bindPopup(popup_6e9c6cbed23fffd58c488d8f223d7d5f)
+        ;
+
+        
+    
+    
+            var circle_marker_8c8de03a0478327ebb3b50ed8cb174f8 = L.circleMarker(
+                [16.94536, 82.23364],
+                {"bubblingMouseEvents": true, "color": "red", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "red", "fillOpacity": 0.3, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 10, "stroke": true, "weight": 3}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var marker_d5ae9b9f22200a24712fc3b291917179 = L.marker(
+                [16.94536, 82.23364],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_63ff83bed5eb14350ba75c1969f69599 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "exclamation-triangle", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_d5ae9b9f22200a24712fc3b291917179.setIcon(icon_63ff83bed5eb14350ba75c1969f69599);
+        
+    
+        var popup_b90778b361d1f5eb7f4981d086819a31 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_4a1d2e0a7f31ad4457094028318837b4 = $(`<div id="html_4a1d2e0a7f31ad4457094028318837b4" style="width: 100.0%; height: 100.0%;">                         <div style="font-family: Arial, sans-serif;">                             <h4 style="color: red;">⚠️ BLIND SPOT WARNING ⚠️</h4>                             <b>Turn Angle:</b> 87.6°<br>                             <b>Hazard Level:</b> High<br>                             <small>Exercise extreme caution!</small>                         </div>                     </div>`)[0];
+                popup_b90778b361d1f5eb7f4981d086819a31.setContent(html_4a1d2e0a7f31ad4457094028318837b4);
+            
+        
+
+        marker_d5ae9b9f22200a24712fc3b291917179.bindPopup(popup_b90778b361d1f5eb7f4981d086819a31)
+        ;
+
+        
+    
+    
+            var marker_f0303d7185be83194b06ab22a3445262 = L.marker(
+                [16.68961, 82.17144],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_8c1798449394ecc940b48177ed6ee4c7 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "refresh", "iconColor": "white", "markerColor": "yellow", "prefix": "fa"}
+            );
+            marker_f0303d7185be83194b06ab22a3445262.setIcon(icon_8c1798449394ecc940b48177ed6ee4c7);
+        
+    
+        var popup_a685f1886e22b177ed37e0f92d05da1b = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_ae54597c6bc02f6fd49508c99ac68e91 = $(`<div id="html_ae54597c6bc02f6fd49508c99ac68e91" style="width: 100.0%; height: 100.0%;">Turn Angle: 39.9°</div>`)[0];
+                popup_a685f1886e22b177ed37e0f92d05da1b.setContent(html_ae54597c6bc02f6fd49508c99ac68e91);
+            
+        
+
+        marker_f0303d7185be83194b06ab22a3445262.bindPopup(popup_a685f1886e22b177ed37e0f92d05da1b)
+        ;
+
+        
+    
+    
+            var marker_cd3d627884b0ad953d4d36471958d4de = L.marker(
+                [16.58978, 82.02297],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_2276e90d1e08b1126c62977ed843e502 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "refresh", "iconColor": "white", "markerColor": "yellow", "prefix": "fa"}
+            );
+            marker_cd3d627884b0ad953d4d36471958d4de.setIcon(icon_2276e90d1e08b1126c62977ed843e502);
+        
+    
+        var popup_29aa211e044bd3af939d80f71f2fcbb3 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_6222aaf2b300216f6bd839ccac5ece23 = $(`<div id="html_6222aaf2b300216f6bd839ccac5ece23" style="width: 100.0%; height: 100.0%;">Turn Angle: 43.1°</div>`)[0];
+                popup_29aa211e044bd3af939d80f71f2fcbb3.setContent(html_6222aaf2b300216f6bd839ccac5ece23);
+            
+        
+
+        marker_cd3d627884b0ad953d4d36471958d4de.bindPopup(popup_29aa211e044bd3af939d80f71f2fcbb3)
+        ;
+
+        
+    
+    
+            var marker_d07f6199969a5c8851aafeaf6dc70465 = L.marker(
+                [16.58581, 82.01872],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_428399a6adb4ad40a807b824d572d324 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "refresh", "iconColor": "white", "markerColor": "yellow", "prefix": "fa"}
+            );
+            marker_d07f6199969a5c8851aafeaf6dc70465.setIcon(icon_428399a6adb4ad40a807b824d572d324);
+        
+    
+        var popup_1012e55cddc1db0335ac7b1fe29574e9 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_aad3d85cb1aed2cbe5aaf29fbfc4f27e = $(`<div id="html_aad3d85cb1aed2cbe5aaf29fbfc4f27e" style="width: 100.0%; height: 100.0%;">Turn Angle: 49.3°</div>`)[0];
+                popup_1012e55cddc1db0335ac7b1fe29574e9.setContent(html_aad3d85cb1aed2cbe5aaf29fbfc4f27e);
+            
+        
+
+        marker_d07f6199969a5c8851aafeaf6dc70465.bindPopup(popup_1012e55cddc1db0335ac7b1fe29574e9)
+        ;
+
+        
+    
+    
+            var circle_marker_45ca8e7e2b885affb76bce82a6d1545f = L.circleMarker(
+                [16.58941, 82.00893],
+                {"bubblingMouseEvents": true, "color": "red", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "red", "fillOpacity": 0.3, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 10, "stroke": true, "weight": 3}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var marker_58bcb34502b31b5c5d0a8578fe80f056 = L.marker(
+                [16.58941, 82.00893],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_351d83d5e4fd51f94c05bcce7e3b8800 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "exclamation-triangle", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_58bcb34502b31b5c5d0a8578fe80f056.setIcon(icon_351d83d5e4fd51f94c05bcce7e3b8800);
+        
+    
+        var popup_94c9f053acf53621ea42901e3a9db7b1 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_df777b2662396e104282ada2f92fb40e = $(`<div id="html_df777b2662396e104282ada2f92fb40e" style="width: 100.0%; height: 100.0%;">                         <div style="font-family: Arial, sans-serif;">                             <h4 style="color: red;">⚠️ BLIND SPOT WARNING ⚠️</h4>                             <b>Turn Angle:</b> 91.1°<br>                             <b>Hazard Level:</b> High<br>                             <small>Exercise extreme caution!</small>                         </div>                     </div>`)[0];
+                popup_94c9f053acf53621ea42901e3a9db7b1.setContent(html_df777b2662396e104282ada2f92fb40e);
+            
+        
+
+        marker_58bcb34502b31b5c5d0a8578fe80f056.bindPopup(popup_94c9f053acf53621ea42901e3a9db7b1)
+        ;
+
+        
+    
+    
+            var marker_c081d70ed651ee77f0ac12d3d22157dc = L.marker(
+                [16.9458418, 82.236052],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_cfae3e1804326fb4d1246ae36abaaad7 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_c081d70ed651ee77f0ac12d3d22157dc.setIcon(icon_cfae3e1804326fb4d1246ae36abaaad7);
+        
+    
+        var popup_77f9a9dd0f536aa9ee84753c4a9398b9 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_303b7328c44c6f8317687536538a9e74 = $(`<div id="html_303b7328c44c6f8317687536538a9e74" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Danavanthari Clinic</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> W6WP+8CM, Rajaji Street, Suryanarayana Puram, Kakinada<br>                     <small>Lat: 16.9458418, Lon: 82.236052</small>                 </div>             </div>`)[0];
+                popup_77f9a9dd0f536aa9ee84753c4a9398b9.setContent(html_303b7328c44c6f8317687536538a9e74);
+            
+        
+
+        marker_c081d70ed651ee77f0ac12d3d22157dc.bindPopup(popup_77f9a9dd0f536aa9ee84753c4a9398b9)
+        ;
+
+        
+    
+    
+            var marker_7c1d5006c490ccffe89663fa35c225c5 = L.marker(
+                [16.9460256, 82.23607720000001],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_a21a764055cb80f6ca8cac9d60547573 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_7c1d5006c490ccffe89663fa35c225c5.setIcon(icon_a21a764055cb80f6ca8cac9d60547573);
+        
+    
+        var popup_b2940c1b4be97584a0be993ebc368720 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_2ebbee23acdbbfc928440655accc4aa0 = $(`<div id="html_2ebbee23acdbbfc928440655accc4aa0" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Sri raghava clinic</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> 38-1-25/1, Cinema Road, Suryanarayana Puram, Kakinada<br>                     <small>Lat: 16.9460256, Lon: 82.23607720000001</small>                 </div>             </div>`)[0];
+                popup_b2940c1b4be97584a0be993ebc368720.setContent(html_2ebbee23acdbbfc928440655accc4aa0);
+            
+        
+
+        marker_7c1d5006c490ccffe89663fa35c225c5.bindPopup(popup_b2940c1b4be97584a0be993ebc368720)
+        ;
+
+        
+    
+    
+            var marker_ab2d24e4d28d5e3aea6373eaaeba6c3c = L.marker(
+                [16.9432406, 82.2341572],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_b193fadf9b463eec1e53cbc552731c61 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "shield", "iconColor": "white", "markerColor": "blue", "prefix": "fa"}
+            );
+            marker_ab2d24e4d28d5e3aea6373eaaeba6c3c.setIcon(icon_b193fadf9b463eec1e53cbc552731c61);
+        
+    
+        var popup_ce94372e0047b411e8fb0a1821de5ef2 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_3058fce9a95ed25fad252f534a3e1e5e = $(`<div id="html_3058fce9a95ed25fad252f534a3e1e5e" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>One Town Police Station</h4>                     <b>Type:</b> Police<br>                     <b>Address:</b> 39-1-27, Rangayyanaidu Street, Suryanarayana Puram, Kakinada<br>                     <small>Lat: 16.9432406, Lon: 82.2341572</small>                 </div>             </div>`)[0];
+                popup_ce94372e0047b411e8fb0a1821de5ef2.setContent(html_3058fce9a95ed25fad252f534a3e1e5e);
+            
+        
+
+        marker_ab2d24e4d28d5e3aea6373eaaeba6c3c.bindPopup(popup_ce94372e0047b411e8fb0a1821de5ef2)
+        ;
+
+        
+    
+    
+            var marker_41044c659115ee4c11d7b8a1d5fd6802 = L.marker(
+                [16.94070559999999, 82.2327419],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_a2b91f15cd2a2ddd5537e588d3cb0a2b = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_41044c659115ee4c11d7b8a1d5fd6802.setIcon(icon_a2b91f15cd2a2ddd5537e588d3cb0a2b);
+        
+    
+        var popup_8799910b3b39f52e5312fa4a06c145f9 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_0b1e4154146e879e2783a487e2202bc8 = $(`<div id="html_0b1e4154146e879e2783a487e2202bc8" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Ravindra Multi Speciality Dental Clinic and Skin Hospital</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> W6RM+73Q, Jagannaickpur, Kakinada<br>                     <small>Lat: 16.94070559999999, Lon: 82.2327419</small>                 </div>             </div>`)[0];
+                popup_8799910b3b39f52e5312fa4a06c145f9.setContent(html_0b1e4154146e879e2783a487e2202bc8);
+            
+        
+
+        marker_41044c659115ee4c11d7b8a1d5fd6802.bindPopup(popup_8799910b3b39f52e5312fa4a06c145f9)
+        ;
+
+        
+    
+    
+            var marker_327eb3da5d62ef5bac3e2c4c41f31426 = L.marker(
+                [16.9410941, 82.23289179999999],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_c287c24a70ce6680129cca30344eeb04 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_327eb3da5d62ef5bac3e2c4c41f31426.setIcon(icon_c287c24a70ce6680129cca30344eeb04);
+        
+    
+        var popup_87ea84909f12500cd912fe4274f3cd7e = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_a387428a48eca7c4af05cfccea406317 = $(`<div id="html_a387428a48eca7c4af05cfccea406317" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Snehalatha piles clinic</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Bavanarayan center, near NTR Statue, Jagannaickpur, Kakinada<br>                     <small>Lat: 16.9410941, Lon: 82.23289179999999</small>                 </div>             </div>`)[0];
+                popup_87ea84909f12500cd912fe4274f3cd7e.setContent(html_a387428a48eca7c4af05cfccea406317);
+            
+        
+
+        marker_327eb3da5d62ef5bac3e2c4c41f31426.bindPopup(popup_87ea84909f12500cd912fe4274f3cd7e)
+        ;
+
+        
+    
+    
+            var marker_e2b11ec94e050b709f7314bd332542e2 = L.marker(
+                [16.9410961, 82.2328935],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_c6b37fe5875266e5bc89e19014f644ad = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_e2b11ec94e050b709f7314bd332542e2.setIcon(icon_c6b37fe5875266e5bc89e19014f644ad);
+        
+    
+        var popup_67fa279ec44aab5dc9916211e5a76165 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_8a72217f37e1706e56a2dcaf198f249a = $(`<div id="html_8a72217f37e1706e56a2dcaf198f249a" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>ABC MULTISPECIALITY CLINIC</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> opp. PHANEESH DIAGNOSTIC CENTRE, 44-14-35, Nunna Vari Street, Turangi, Kakinada<br>                     <small>Lat: 16.9410961, Lon: 82.2328935</small>                 </div>             </div>`)[0];
+                popup_67fa279ec44aab5dc9916211e5a76165.setContent(html_8a72217f37e1706e56a2dcaf198f249a);
+            
+        
+
+        marker_e2b11ec94e050b709f7314bd332542e2.bindPopup(popup_67fa279ec44aab5dc9916211e5a76165)
+        ;
+
+        
+    
+    
+            var marker_03e55437d17bc06c4f63e8380012a94f = L.marker(
+                [16.9371223, 82.2328647],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_2138462b39b9ef4b662a1a90145f0499 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_03e55437d17bc06c4f63e8380012a94f.setIcon(icon_2138462b39b9ef4b662a1a90145f0499);
+        
+    
+        var popup_3560eb2700089b07c72eea093b2f66a3 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_e295d97586c83d51666d7a087a33a4bd = $(`<div id="html_e295d97586c83d51666d7a087a33a4bd" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>APEX WOMAN AND CHILD HOSPITAL</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Jagannaickpur, Kakinada<br>                     <small>Lat: 16.9371223, Lon: 82.2328647</small>                 </div>             </div>`)[0];
+                popup_3560eb2700089b07c72eea093b2f66a3.setContent(html_e295d97586c83d51666d7a087a33a4bd);
+            
+        
+
+        marker_03e55437d17bc06c4f63e8380012a94f.bindPopup(popup_3560eb2700089b07c72eea093b2f66a3)
+        ;
+
+        
+    
+    
+            var marker_baaa44114d5df68e04f00eaf4662bc7c = L.marker(
+                [16.9371105, 82.2327553],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_526b070f7c49e9d14ce8db1919ec4233 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_baaa44114d5df68e04f00eaf4662bc7c.setIcon(icon_526b070f7c49e9d14ce8db1919ec4233);
+        
+    
+        var popup_1a9722d23a82388b47685de263b4ab40 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_04a8f908e3685a1baf42ba79cad92aa2 = $(`<div id="html_04a8f908e3685a1baf42ba79cad92aa2" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>ARKA EMERGENCY AND MULTISPECIALITY HOSPITAL</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> MUNSIB JUNCTION, Jagannaickpur, Kakinada<br>                     <small>Lat: 16.9371105, Lon: 82.2327553</small>                 </div>             </div>`)[0];
+                popup_1a9722d23a82388b47685de263b4ab40.setContent(html_04a8f908e3685a1baf42ba79cad92aa2);
+            
+        
+
+        marker_baaa44114d5df68e04f00eaf4662bc7c.bindPopup(popup_1a9722d23a82388b47685de263b4ab40)
+        ;
+
+        
+    
+    
+            var marker_8eeaec34e2f99c571cdba0b636301750 = L.marker(
+                [16.9368681, 82.2334138],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_22804dcb31b11064489a4c97752b753d = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_8eeaec34e2f99c571cdba0b636301750.setIcon(icon_22804dcb31b11064489a4c97752b753d);
+        
+    
+        var popup_66dfca051f706f1939e0a7586c41edd1 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_e92939f1cb629c4a58c3abbd504fe020 = $(`<div id="html_e92939f1cb629c4a58c3abbd504fe020" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Aditya Clinic</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> D.No.55, Munsib junction, 5-5, Ghati road, Jagannaickpur, Kakinada<br>                     <small>Lat: 16.9368681, Lon: 82.2334138</small>                 </div>             </div>`)[0];
+                popup_66dfca051f706f1939e0a7586c41edd1.setContent(html_e92939f1cb629c4a58c3abbd504fe020);
+            
+        
+
+        marker_8eeaec34e2f99c571cdba0b636301750.bindPopup(popup_66dfca051f706f1939e0a7586c41edd1)
+        ;
+
+        
+    
+    
+            var marker_a5c2bd90dc09808bfe3d64bcbf12cb20 = L.marker(
+                [16.9271578, 82.2351109],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_533f97f52f8b1965e97b1f153e434f89 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "gas-pump", "iconColor": "white", "markerColor": "orange", "prefix": "fa"}
+            );
+            marker_a5c2bd90dc09808bfe3d64bcbf12cb20.setIcon(icon_533f97f52f8b1965e97b1f153e434f89);
+        
+    
+        var popup_05d493bfde4861fb7c504ca7c43d4e99 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_0c81dc223169a532581dd23a366f50ae = $(`<div id="html_0c81dc223169a532581dd23a366f50ae" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Bharat Petroleum CNG Station</h4>                     <b>Type:</b> Gas_station<br>                     <b>Address:</b> near andhra polytechnic, road, Yanam<br>                     <small>Lat: 16.9271578, Lon: 82.2351109</small>                 </div>             </div>`)[0];
+                popup_05d493bfde4861fb7c504ca7c43d4e99.setContent(html_0c81dc223169a532581dd23a366f50ae);
+            
+        
+
+        marker_a5c2bd90dc09808bfe3d64bcbf12cb20.bindPopup(popup_05d493bfde4861fb7c504ca7c43d4e99)
+        ;
+
+        
+    
+    
+            var marker_c2462bbaea217fd33138e134958da411 = L.marker(
+                [16.9122878, 82.23874070000001],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_21eb35676fdadf7ac7d41d1e6d813e76 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "gas-pump", "iconColor": "white", "markerColor": "orange", "prefix": "fa"}
+            );
+            marker_c2462bbaea217fd33138e134958da411.setIcon(icon_21eb35676fdadf7ac7d41d1e6d813e76);
+        
+    
+        var popup_b7bc3b5ff056afc100d96c6e57a65b95 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_6774f5a13b9d6b5725c4c3eb36c84db1 = $(`<div id="html_6774f5a13b9d6b5725c4c3eb36c84db1" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>TSN Reddy Agency Indian Oil</h4>                     <b>Type:</b> Gas_station<br>                     <b>Address:</b> National Highway 214, Uppalanka<br>                     <small>Lat: 16.9122878, Lon: 82.23874070000001</small>                 </div>             </div>`)[0];
+                popup_b7bc3b5ff056afc100d96c6e57a65b95.setContent(html_6774f5a13b9d6b5725c4c3eb36c84db1);
+            
+        
+
+        marker_c2462bbaea217fd33138e134958da411.bindPopup(popup_b7bc3b5ff056afc100d96c6e57a65b95)
+        ;
+
+        
+    
+    
+            var marker_3f43006372ecc94f640bde49bb37a53c = L.marker(
+                [16.8653892, 82.2311981],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_289d3efb8c556c43e9082880f5a03bb2 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_3f43006372ecc94f640bde49bb37a53c.setIcon(icon_289d3efb8c556c43e9082880f5a03bb2);
+        
+    
+        var popup_4aee5da0247f1179d09de331590c31ec = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_8ee10a85dea08c0c038f01f4bc319dde = $(`<div id="html_8ee10a85dea08c0c038f01f4bc319dde" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Abishaktha clinic</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> V68J+5F4, Chollangi Peta<br>                     <small>Lat: 16.8653892, Lon: 82.2311981</small>                 </div>             </div>`)[0];
+                popup_4aee5da0247f1179d09de331590c31ec.setContent(html_8ee10a85dea08c0c038f01f4bc319dde);
+            
+        
+
+        marker_3f43006372ecc94f640bde49bb37a53c.bindPopup(popup_4aee5da0247f1179d09de331590c31ec)
+        ;
+
+        
+    
+    
+            var marker_8245a1e6a681b0a2bcba5a0035adfaaa = L.marker(
+                [16.8097876, 82.2367617],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_860323deccd365b37c8f9a5cc5813172 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "shield", "iconColor": "white", "markerColor": "blue", "prefix": "fa"}
+            );
+            marker_8245a1e6a681b0a2bcba5a0035adfaaa.setIcon(icon_860323deccd365b37c8f9a5cc5813172);
+        
+    
+        var popup_1abaaf0db4e6e44b2ff22143179b0ce0 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_da134e43d461d2537463723755b37298 = $(`<div id="html_da134e43d461d2537463723755b37298" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Police Station Korangiii</h4>                     <b>Type:</b> Police<br>                     <b>Address:</b> R65P+WP6, Korangi<br>                     <small>Lat: 16.8097876, Lon: 82.2367617</small>                 </div>             </div>`)[0];
+                popup_1abaaf0db4e6e44b2ff22143179b0ce0.setContent(html_da134e43d461d2537463723755b37298);
+            
+        
+
+        marker_8245a1e6a681b0a2bcba5a0035adfaaa.bindPopup(popup_1abaaf0db4e6e44b2ff22143179b0ce0)
+        ;
+
+        
+    
+    
+            var marker_a198dc478a82dad609b568d29473fcd4 = L.marker(
+                [16.7955203, 82.2420826],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_76a044499ab34bf8fd67b9b19dd4e63a = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "gas-pump", "iconColor": "white", "markerColor": "orange", "prefix": "fa"}
+            );
+            marker_a198dc478a82dad609b568d29473fcd4.setIcon(icon_76a044499ab34bf8fd67b9b19dd4e63a);
+        
+    
+        var popup_bfd27e1f510878121cc527719923ede3 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_305e175667d84fdc68cb4c97a987c47e = $(`<div id="html_305e175667d84fdc68cb4c97a987c47e" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Ahmadvalibabatire works</h4>                     <b>Type:</b> Gas_station<br>                     <b>Address:</b> Q6WR+6MH, Tallarevu<br>                     <small>Lat: 16.7955203, Lon: 82.2420826</small>                 </div>             </div>`)[0];
+                popup_bfd27e1f510878121cc527719923ede3.setContent(html_305e175667d84fdc68cb4c97a987c47e);
+            
+        
+
+        marker_a198dc478a82dad609b568d29473fcd4.bindPopup(popup_bfd27e1f510878121cc527719923ede3)
+        ;
+
+        
+    
+    
+            var marker_f43d20a7ebca01ca0f0ae54ad8da0025 = L.marker(
+                [16.7343113, 82.202816],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_648468d51ff06fa4886aaf8e9f82b2f4 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "gas-pump", "iconColor": "white", "markerColor": "orange", "prefix": "fa"}
+            );
+            marker_f43d20a7ebca01ca0f0ae54ad8da0025.setIcon(icon_648468d51ff06fa4886aaf8e9f82b2f4);
+        
+    
+        var popup_19bc4f5e5d4e1d0cd295c43ff290a442 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_29b42f7f0f93161afa6d6ee5989f6e92 = $(`<div id="html_29b42f7f0f93161afa6d6ee5989f6e92" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>HP PETROL PUMP YANAM BYPASS VIJAYA BALAJI AGENCIES</h4>                     <b>Type:</b> Gas_station<br>                     <b>Address:</b> 9-2-256, U K V NAGAR ,NH216 ROAD KANAKALAPETA VILLAGE, PUDUCHERRY<br>                     <small>Lat: 16.7343113, Lon: 82.202816</small>                 </div>             </div>`)[0];
+                popup_19bc4f5e5d4e1d0cd295c43ff290a442.setContent(html_29b42f7f0f93161afa6d6ee5989f6e92);
+            
+        
+
+        marker_f43d20a7ebca01ca0f0ae54ad8da0025.bindPopup(popup_19bc4f5e5d4e1d0cd295c43ff290a442)
+        ;
+
+        
+    
+    
+            var marker_87b73cae6380f5a72d42950e7dd9c744 = L.marker(
+                [16.7341467, 82.2022639],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_ebd56b8e8dac3842c81433db68ac20ad = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "gas-pump", "iconColor": "white", "markerColor": "orange", "prefix": "fa"}
+            );
+            marker_87b73cae6380f5a72d42950e7dd9c744.setIcon(icon_ebd56b8e8dac3842c81433db68ac20ad);
+        
+    
+        var popup_5c10f8ac01dee0bb185ab9f295470d2d = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_461b8a88dc1ad8a5b1e86de8fe167e93 = $(`<div id="html_461b8a88dc1ad8a5b1e86de8fe167e93" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>IndianOil</h4>                     <b>Type:</b> Gas_station<br>                     <b>Address:</b> Sy No 12, No 09/02252, 1A & 12/2, G Moolapalem, Kanakala Peta<br>                     <small>Lat: 16.7341467, Lon: 82.2022639</small>                 </div>             </div>`)[0];
+                popup_5c10f8ac01dee0bb185ab9f295470d2d.setContent(html_461b8a88dc1ad8a5b1e86de8fe167e93);
+            
+        
+
+        marker_87b73cae6380f5a72d42950e7dd9c744.bindPopup(popup_5c10f8ac01dee0bb185ab9f295470d2d)
+        ;
+
+        
+    
+    
+            var marker_cd1453a5849d8b06f81a060f4c987fca = L.marker(
+                [16.7337096, 82.2028529],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_71320f8e82eb9ccbc2e29adbfb1d1054 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "gas-pump", "iconColor": "white", "markerColor": "orange", "prefix": "fa"}
+            );
+            marker_cd1453a5849d8b06f81a060f4c987fca.setIcon(icon_71320f8e82eb9ccbc2e29adbfb1d1054);
+        
+    
+        var popup_086998882d37864effffdb0a3d15c026 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_ca0616c7155cb508b1fe8f4811ee0511 = $(`<div id="html_ca0616c7155cb508b1fe8f4811ee0511" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>IndianOil</h4>                     <b>Type:</b> Gas_station<br>                     <b>Address:</b> NH-214, Kakinada Yanam Road, Yanam<br>                     <small>Lat: 16.7337096, Lon: 82.2028529</small>                 </div>             </div>`)[0];
+                popup_086998882d37864effffdb0a3d15c026.setContent(html_ca0616c7155cb508b1fe8f4811ee0511);
+            
+        
+
+        marker_cd1453a5849d8b06f81a060f4c987fca.bindPopup(popup_086998882d37864effffdb0a3d15c026)
+        ;
+
+        
+    
+    
+            var marker_2a6a4ffb9fcbcabac5022e6385b93ac3 = L.marker(
+                [16.6689666, 82.13873579999999],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_d74c804fec614b52abba29eb92570965 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_2a6a4ffb9fcbcabac5022e6385b93ac3.setIcon(icon_d74c804fec614b52abba29eb92570965);
+        
+    
+        var popup_5d51b89999538b7285d322ec6a211101 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_11784dc0fbea2cdf457f691f115f13ef = $(`<div id="html_11784dc0fbea2cdf457f691f115f13ef" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>ACSHA MEDICAL & GENARAL STORES</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> KOTHAKALUVA CENTER, Gadilanka Road, MUMMIDIVARAM<br>                     <small>Lat: 16.6689666, Lon: 82.13873579999999</small>                 </div>             </div>`)[0];
+                popup_5d51b89999538b7285d322ec6a211101.setContent(html_11784dc0fbea2cdf457f691f115f13ef);
+            
+        
+
+        marker_2a6a4ffb9fcbcabac5022e6385b93ac3.bindPopup(popup_5d51b89999538b7285d322ec6a211101)
+        ;
+
+        
+    
+    
+            var marker_726c7979e668fd6755290587b3e6fdec = L.marker(
+                [16.6371954, 82.0942496],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_500b64245c1bcc730458a3044057fb07 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_726c7979e668fd6755290587b3e6fdec.setIcon(icon_500b64245c1bcc730458a3044057fb07);
+        
+    
+        var popup_73586fd7d01c9bf35b8639837a404b2e = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_55470afdadd585cda5a9bd0f1e1bceb1 = $(`<div id="html_55470afdadd585cda5a9bd0f1e1bceb1" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Bavani Sri ayurvedic hospital</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> 15-57, Rotary Colony, Ttr Nagar, Mummidivaram<br>                     <small>Lat: 16.6371954, Lon: 82.0942496</small>                 </div>             </div>`)[0];
+                popup_73586fd7d01c9bf35b8639837a404b2e.setContent(html_55470afdadd585cda5a9bd0f1e1bceb1);
+            
+        
+
+        marker_726c7979e668fd6755290587b3e6fdec.bindPopup(popup_73586fd7d01c9bf35b8639837a404b2e)
+        ;
+
+        
+    
+    
+            var marker_f05495b1f0f362293a9457f3b7cf5867 = L.marker(
+                [16.626801, 82.087721],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_d84f0f374694ed9db2299dc740f64eb1 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "gas-pump", "iconColor": "white", "markerColor": "orange", "prefix": "fa"}
+            );
+            marker_f05495b1f0f362293a9457f3b7cf5867.setIcon(icon_d84f0f374694ed9db2299dc740f64eb1);
+        
+    
+        var popup_8cd5c4cd9cbae17b30c33338bd4daad7 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_f1ec284044cc7ddb268990b9e1170a0e = $(`<div id="html_f1ec284044cc7ddb268990b9e1170a0e" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Hindustan Petroleum Corporation Limited</h4>                     <b>Type:</b> Gas_station<br>                     <b>Address:</b> RS No 273/1, Mummidivaram<br>                     <small>Lat: 16.626801, Lon: 82.087721</small>                 </div>             </div>`)[0];
+                popup_8cd5c4cd9cbae17b30c33338bd4daad7.setContent(html_f1ec284044cc7ddb268990b9e1170a0e);
+            
+        
+
+        marker_f05495b1f0f362293a9457f3b7cf5867.bindPopup(popup_8cd5c4cd9cbae17b30c33338bd4daad7)
+        ;
+
+        
+    
+    
+            var marker_3116ed13b00fb7f0a730391aa12eaf68 = L.marker(
+                [16.6371228, 82.0947388],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_b65a2c24cd1682550224e9b05a347f1c = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "gas-pump", "iconColor": "white", "markerColor": "orange", "prefix": "fa"}
+            );
+            marker_3116ed13b00fb7f0a730391aa12eaf68.setIcon(icon_b65a2c24cd1682550224e9b05a347f1c);
+        
+    
+        var popup_71be7b97a0e9c95780a8e99c08efde19 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_c8c25969a71f24c997ff82ea284153ce = $(`<div id="html_c8c25969a71f24c997ff82ea284153ce" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Nayara Energy Ltd formerly Essar Oil Ltd Lakshmi filling station</h4>                     <b>Type:</b> Gas_station<br>                     <b>Address:</b> Kondalamma Chinta, Bus Stop, National Highway 214, Mummidivaram<br>                     <small>Lat: 16.6371228, Lon: 82.0947388</small>                 </div>             </div>`)[0];
+                popup_71be7b97a0e9c95780a8e99c08efde19.setContent(html_c8c25969a71f24c997ff82ea284153ce);
+            
+        
+
+        marker_3116ed13b00fb7f0a730391aa12eaf68.bindPopup(popup_71be7b97a0e9c95780a8e99c08efde19)
+        ;
+
+        
+    
+    
+            var marker_6d89d989628fea9dcda6bbc498744c3f = L.marker(
+                [16.6056477, 82.056],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_d0fcaf5c48eaf60e76bd78f4a1b02312 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_6d89d989628fea9dcda6bbc498744c3f.setIcon(icon_d0fcaf5c48eaf60e76bd78f4a1b02312);
+        
+    
+        var popup_0bc07a9f2caab7d7e4110a6524b106f4 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_15fbe1f7b2d121bf8677c863a1e9fabd = $(`<div id="html_15fbe1f7b2d121bf8677c863a1e9fabd" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Government Ayurveda hospital</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Anathavaram, Anaatavaram<br>                     <small>Lat: 16.6056477, Lon: 82.056</small>                 </div>             </div>`)[0];
+                popup_0bc07a9f2caab7d7e4110a6524b106f4.setContent(html_15fbe1f7b2d121bf8677c863a1e9fabd);
+            
+        
+
+        marker_6d89d989628fea9dcda6bbc498744c3f.bindPopup(popup_0bc07a9f2caab7d7e4110a6524b106f4)
+        ;
+
+        
+    
+    
+            var marker_3d53d16ec9717df21742306ee9f683b2 = L.marker(
+                [16.6041141, 82.05054539999999],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_f7d4b9afc1b4bcc5acfccbf915918f96 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "gas-pump", "iconColor": "white", "markerColor": "orange", "prefix": "fa"}
+            );
+            marker_3d53d16ec9717df21742306ee9f683b2.setIcon(icon_f7d4b9afc1b4bcc5acfccbf915918f96);
+        
+    
+        var popup_9189f86dada8c42c9ca45ea61006e24f = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_5c5a3e6ca1b5286dc3825e6bc5681e7a = $(`<div id="html_5c5a3e6ca1b5286dc3825e6bc5681e7a" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Tirumala Agencies</h4>                     <b>Type:</b> Gas_station<br>                     <b>Address:</b> National Highway 216, Anaatavaram<br>                     <small>Lat: 16.6041141, Lon: 82.05054539999999</small>                 </div>             </div>`)[0];
+                popup_9189f86dada8c42c9ca45ea61006e24f.setContent(html_5c5a3e6ca1b5286dc3825e6bc5681e7a);
+            
+        
+
+        marker_3d53d16ec9717df21742306ee9f683b2.bindPopup(popup_9189f86dada8c42c9ca45ea61006e24f)
+        ;
+
+        
+    
+    
+            var marker_ac046cb33c671f4b36a1f04f72bb0779 = L.marker(
+                [16.5902169, 82.02244329999999],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_266f5af019d3e59a21ef3c5e8507cd7c = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_ac046cb33c671f4b36a1f04f72bb0779.setIcon(icon_266f5af019d3e59a21ef3c5e8507cd7c);
+        
+    
+        var popup_42d22e84c04f18d852da773fd8c83002 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_8395ac1cb42ad3271343fcbd44424e96 = $(`<div id="html_8395ac1cb42ad3271343fcbd44424e96" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>KIMS Amalapuram</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> National Highway 216, Chaitanya Nagar, Amalapuram<br>                     <small>Lat: 16.5902169, Lon: 82.02244329999999</small>                 </div>             </div>`)[0];
+                popup_42d22e84c04f18d852da773fd8c83002.setContent(html_8395ac1cb42ad3271343fcbd44424e96);
+            
+        
+
+        marker_ac046cb33c671f4b36a1f04f72bb0779.bindPopup(popup_42d22e84c04f18d852da773fd8c83002)
+        ;
+
+        
+    
+    
+            var marker_5a3569ca7c8c4bae3c6f4117f6e13a10 = L.marker(
+                [16.5864267, 82.0188065],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_afc204549cd4a40b81455ea130142517 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_5a3569ca7c8c4bae3c6f4117f6e13a10.setIcon(icon_afc204549cd4a40b81455ea130142517);
+        
+    
+        var popup_69bd78baf4b4dfc4716445ce5cc63b70 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_fe1d8a059586e49bbca37c6e39c0deef = $(`<div id="html_fe1d8a059586e49bbca37c6e39c0deef" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Ramanendra physiotherapy clinic</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Ramanendra physiotherapy clinic, Amalapuram<br>                     <small>Lat: 16.5864267, Lon: 82.0188065</small>                 </div>             </div>`)[0];
+                popup_69bd78baf4b4dfc4716445ce5cc63b70.setContent(html_fe1d8a059586e49bbca37c6e39c0deef);
+            
+        
+
+        marker_5a3569ca7c8c4bae3c6f4117f6e13a10.bindPopup(popup_69bd78baf4b4dfc4716445ce5cc63b70)
+        ;
+
+        
+    
+    
+            var marker_7c580a212d10b39a217fb2cfc271b5d4 = L.marker(
+                [16.585892, 82.01857919999999],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_cf66783e157ac6b728b459bbb8e9b280 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_7c580a212d10b39a217fb2cfc271b5d4.setIcon(icon_cf66783e157ac6b728b459bbb8e9b280);
+        
+    
+        var popup_c06f267890076b9f427cbf78599ffd6a = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_d5586dee623f3c68d2a0ea3d3f312449 = $(`<div id="html_d5586dee623f3c68d2a0ea3d3f312449" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Smile Super Speciality Dental Clinic</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Red Bridge, Amalapuram<br>                     <small>Lat: 16.585892, Lon: 82.01857919999999</small>                 </div>             </div>`)[0];
+                popup_c06f267890076b9f427cbf78599ffd6a.setContent(html_d5586dee623f3c68d2a0ea3d3f312449);
+            
+        
+
+        marker_7c580a212d10b39a217fb2cfc271b5d4.bindPopup(popup_c06f267890076b9f427cbf78599ffd6a)
+        ;
+
+        
+    
+    
+            var marker_a773db6e49c1991766a5c0d4df2306c3 = L.marker(
+                [16.5852023, 82.0179666],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_6f70f15af99f5c5f8cea0e70e4ea7386 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_a773db6e49c1991766a5c0d4df2306c3.setIcon(icon_6f70f15af99f5c5f8cea0e70e4ea7386);
+        
+    
+        var popup_f6f9cc4e7576fb00cf4f5dc81983b257 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_ea0221120afea3abd28cf8eb0711b9cf = $(`<div id="html_ea0221120afea3abd28cf8eb0711b9cf" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Sri Sai Sowda Pet Clinic</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> venkata raju complex, beside SBI ATM, near red bridge, Amalapuram<br>                     <small>Lat: 16.5852023, Lon: 82.0179666</small>                 </div>             </div>`)[0];
+                popup_f6f9cc4e7576fb00cf4f5dc81983b257.setContent(html_ea0221120afea3abd28cf8eb0711b9cf);
+            
+        
+
+        marker_a773db6e49c1991766a5c0d4df2306c3.bindPopup(popup_f6f9cc4e7576fb00cf4f5dc81983b257)
+        ;
+
+        
+    
+    
+            var marker_fd8c1a321e5adeff86e58d5f3cc07bfc = L.marker(
+                [16.5883549, 82.0079921],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_50e1c854a9adf8b3be95e941607062fa = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_fd8c1a321e5adeff86e58d5f3cc07bfc.setIcon(icon_50e1c854a9adf8b3be95e941607062fa);
+        
+    
+        var popup_5baa4b09317f92e49329c7bf66397a79 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_bf7e083de8c1a2b01d481ab45b6ece4b = $(`<div id="html_bf7e083de8c1a2b01d481ab45b6ece4b" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Teja</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Sri Lakshmi Theatre, Main Road, Amalapuram<br>                     <small>Lat: 16.5883549, Lon: 82.0079921</small>                 </div>             </div>`)[0];
+                popup_5baa4b09317f92e49329c7bf66397a79.setContent(html_bf7e083de8c1a2b01d481ab45b6ece4b);
+            
+        
+
+        marker_fd8c1a321e5adeff86e58d5f3cc07bfc.bindPopup(popup_5baa4b09317f92e49329c7bf66397a79)
+        ;
+
+        
+    
+    
+            var marker_ba032733c170e19c6d66cb5c688a3a1a = L.marker(
+                [16.5874851, 82.00860809999999],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_8c566f113a49cc0ab344446216698cc3 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_ba032733c170e19c6d66cb5c688a3a1a.setIcon(icon_8c566f113a49cc0ab344446216698cc3);
+        
+    
+        var popup_448b57dddf53bfadfb5038f0bb932253 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_102671f85508ea39f708b6051ffc8587 = $(`<div id="html_102671f85508ea39f708b6051ffc8587" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Government Homoeopathic Dispensary</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> H2P5+XCX, near Area Hospital, Amalapuram<br>                     <small>Lat: 16.5874851, Lon: 82.00860809999999</small>                 </div>             </div>`)[0];
+                popup_448b57dddf53bfadfb5038f0bb932253.setContent(html_102671f85508ea39f708b6051ffc8587);
+            
+        
+
+        marker_ba032733c170e19c6d66cb5c688a3a1a.bindPopup(popup_448b57dddf53bfadfb5038f0bb932253)
+        ;
+
+        
+    
+    
+            var marker_67ec907a728cf2777fff931b7d451967 = L.marker(
+                [16.5875288, 82.008451],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_9c4bd07f245776cd0eafa2346a843e02 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_67ec907a728cf2777fff931b7d451967.setIcon(icon_9c4bd07f245776cd0eafa2346a843e02);
+        
+    
+        var popup_ae577d10d7de53bae2730a26e6547757 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_3aec282f5c14158e1b64edc7465f8fe1 = $(`<div id="html_3aec282f5c14158e1b64edc7465f8fe1" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Genaric Medical Stores</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> H2Q5+298, Hospital Campus Road, Amalapuram<br>                     <small>Lat: 16.5875288, Lon: 82.008451</small>                 </div>             </div>`)[0];
+                popup_ae577d10d7de53bae2730a26e6547757.setContent(html_3aec282f5c14158e1b64edc7465f8fe1);
+            
+        
+
+        marker_67ec907a728cf2777fff931b7d451967.bindPopup(popup_ae577d10d7de53bae2730a26e6547757)
+        ;
+
+        
+    
+    
+            var marker_06c3e4308f65cb139c152bfdd6be9db9 = L.marker(
+                [16.5882076, 82.00781889999999],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_2e1b5d3ee0b5618787b988e2407efd20 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_06c3e4308f65cb139c152bfdd6be9db9.setIcon(icon_2e1b5d3ee0b5618787b988e2407efd20);
+        
+    
+        var popup_41991a8f26cb8d3542c0752d7aee633f = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_ffcf3743defd21ada7f7bb1160cb8644 = $(`<div id="html_ffcf3743defd21ada7f7bb1160cb8644" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Trinity Hospital</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> Sri Lakshmi Theatre, Road, Amalapuram<br>                     <small>Lat: 16.5882076, Lon: 82.00781889999999</small>                 </div>             </div>`)[0];
+                popup_41991a8f26cb8d3542c0752d7aee633f.setContent(html_ffcf3743defd21ada7f7bb1160cb8644);
+            
+        
+
+        marker_06c3e4308f65cb139c152bfdd6be9db9.bindPopup(popup_41991a8f26cb8d3542c0752d7aee633f)
+        ;
+
+        
+    
+    
+            var marker_41b4260f79a97de889f266f4ba8e99a4 = L.marker(
+                [16.5873874, 82.0084171],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_7b1e4aa2f94df9f4fbfd79e780e3bb1f = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_41b4260f79a97de889f266f4ba8e99a4.setIcon(icon_7b1e4aa2f94df9f4fbfd79e780e3bb1f);
+        
+    
+        var popup_b9a60bdb040d8a6766cc0243347cb157 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_85699e59b6cda08372f10323e33b39a1 = $(`<div id="html_85699e59b6cda08372f10323e33b39a1" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Area Hospital Amalapuram</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> H2P5+X93, Mobarlipet, Amalapuram<br>                     <small>Lat: 16.5873874, Lon: 82.0084171</small>                 </div>             </div>`)[0];
+                popup_b9a60bdb040d8a6766cc0243347cb157.setContent(html_85699e59b6cda08372f10323e33b39a1);
+            
+        
+
+        marker_41b4260f79a97de889f266f4ba8e99a4.bindPopup(popup_b9a60bdb040d8a6766cc0243347cb157)
+        ;
+
+        
+    
+    
+            var marker_ada7772910d24bda266761fb3fbb5b5a = L.marker(
+                [16.5881931, 82.0076812],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_d2a602687e5ed04893fec2b300d313f5 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_ada7772910d24bda266761fb3fbb5b5a.setIcon(icon_d2a602687e5ed04893fec2b300d313f5);
+        
+    
+        var popup_0f3e8fcb65fc62efa1960bacd8a95c32 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_c235b2f9a7e569dbb1e4ed81f15e49d5 = $(`<div id="html_c235b2f9a7e569dbb1e4ed81f15e49d5" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>K. S. Joseph Memorial Hospital</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> opposite Govt Hospital, near Black Bridge, Amalapuram<br>                     <small>Lat: 16.5881931, Lon: 82.0076812</small>                 </div>             </div>`)[0];
+                popup_0f3e8fcb65fc62efa1960bacd8a95c32.setContent(html_c235b2f9a7e569dbb1e4ed81f15e49d5);
+            
+        
+
+        marker_ada7772910d24bda266761fb3fbb5b5a.bindPopup(popup_0f3e8fcb65fc62efa1960bacd8a95c32)
+        ;
+
+        
+    
+    
+            var marker_75159647cbe9aac7a02abe420719bfa7 = L.marker(
+                [16.5870582, 82.00772979999999],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_24296c3f2505d01c9bc84830fd641adb = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_75159647cbe9aac7a02abe420719bfa7.setIcon(icon_24296c3f2505d01c9bc84830fd641adb);
+        
+    
+        var popup_0d7da483e2b0e342e76c195921369105 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_1a18f9bf516e9603c6d2edb9ad4ea31a = $(`<div id="html_1a18f9bf516e9603c6d2edb9ad4ea31a" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Ashwin Children Hospital</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> opp. Govt Area Hospital, Amalapuram<br>                     <small>Lat: 16.5870582, Lon: 82.00772979999999</small>                 </div>             </div>`)[0];
+                popup_0d7da483e2b0e342e76c195921369105.setContent(html_1a18f9bf516e9603c6d2edb9ad4ea31a);
+            
+        
+
+        marker_75159647cbe9aac7a02abe420719bfa7.bindPopup(popup_0d7da483e2b0e342e76c195921369105)
+        ;
+
+        
+    
+    
+            var marker_4479bcb052d46e442b913ca18d5f74a2 = L.marker(
+                [16.5868325, 82.0077577],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_2b6cb08084379ed722ee8cfb67539b1e = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "plus", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_4479bcb052d46e442b913ca18d5f74a2.setIcon(icon_2b6cb08084379ed722ee8cfb67539b1e);
+        
+    
+        var popup_9d04c46b18bf67953ab30396c5379ade = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_aedaa88ed1568df53460adc8624a2204 = $(`<div id="html_aedaa88ed1568df53460adc8624a2204" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>శ్రీలక్ష్మి నర్సింగ్ హోమ్</h4>                     <b>Type:</b> Hospital<br>                     <b>Address:</b> India<br>                     <small>Lat: 16.5868325, Lon: 82.0077577</small>                 </div>             </div>`)[0];
+                popup_9d04c46b18bf67953ab30396c5379ade.setContent(html_aedaa88ed1568df53460adc8624a2204);
+            
+        
+
+        marker_4479bcb052d46e442b913ca18d5f74a2.bindPopup(popup_9d04c46b18bf67953ab30396c5379ade)
+        ;
+
+        
+    
+    
+            var marker_152b49508bf328ad94923df46f76b733 = L.marker(
+                [16.5883932, 82.0101427],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_3a9f2f977882858b908fc46fdb786493 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "shield", "iconColor": "white", "markerColor": "blue", "prefix": "fa"}
+            );
+            marker_152b49508bf328ad94923df46f76b733.setIcon(icon_3a9f2f977882858b908fc46fdb786493);
+        
+    
+        var popup_b79f1d63e469491b7de1fb230baf1300 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_940259eda4eda75dbaa0b18937528b3d = $(`<div id="html_940259eda4eda75dbaa0b18937528b3d" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Taluka police station</h4>                     <b>Type:</b> Police<br>                     <b>Address:</b> H2Q6+932, Amalapuram<br>                     <small>Lat: 16.5883932, Lon: 82.0101427</small>                 </div>             </div>`)[0];
+                popup_b79f1d63e469491b7de1fb230baf1300.setContent(html_940259eda4eda75dbaa0b18937528b3d);
+            
+        
+
+        marker_152b49508bf328ad94923df46f76b733.bindPopup(popup_b79f1d63e469491b7de1fb230baf1300)
+        ;
+
+        
+    
+    
+            var marker_1681195e2f5bd34bdc4cba88a21f8c1d = L.marker(
+                [16.5884192, 82.0109497],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_f714d8f722375b560cb9ee6b9eb50d2c = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "shield", "iconColor": "white", "markerColor": "blue", "prefix": "fa"}
+            );
+            marker_1681195e2f5bd34bdc4cba88a21f8c1d.setIcon(icon_f714d8f722375b560cb9ee6b9eb50d2c);
+        
+    
+        var popup_cecf6227b45e5572330da066bc5b03ca = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_9c6c10839e5f90e10116b01be0e238ed = $(`<div id="html_9c6c10839e5f90e10116b01be0e238ed" style="width: 100.0%; height: 100.0%;">                 <div style="font-family: Arial, sans-serif;">                     <h4>Superintendent of Police Camp Office</h4>                     <b>Type:</b> Police<br>                     <b>Address:</b> H2Q6+998, NTR Road, Amalapuram<br>                     <small>Lat: 16.5884192, Lon: 82.0109497</small>                 </div>             </div>`)[0];
+                popup_cecf6227b45e5572330da066bc5b03ca.setContent(html_9c6c10839e5f90e10116b01be0e238ed);
+            
+        
+
+        marker_1681195e2f5bd34bdc4cba88a21f8c1d.bindPopup(popup_cecf6227b45e5572330da066bc5b03ca)
+        ;
+
+        
+    
+    
+            var marker_675776cc6a3705e540f510ba8210f9b6 = L.marker(
+                [16.9434251, 82.2652411],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_9e27e3d7904f7f3f31c358b5ea32c831 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "flag", "iconColor": "white", "markerColor": "green", "prefix": "fa"}
+            );
+            marker_675776cc6a3705e540f510ba8210f9b6.setIcon(icon_9e27e3d7904f7f3f31c358b5ea32c831);
+        
+    
+        var popup_2cfca9abd0bd48eab6c9678eeae29443 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_5e26069aae6eb290acd29a82790f29ff = $(`<div id="html_5e26069aae6eb290acd29a82790f29ff" style="width: 100.0%; height: 100.0%;">             <div style="font-family: Arial, sans-serif;">                 <h4>Route Information</h4>                 <b>Start:</b> 2, Kakinada Port, Kakinada, Andhra Pradesh 533007, India<br>                 <b>Distance:</b> 60.8 km<br>                 <b>Duration:</b> 1 hour 31 mins<br>                 <b>Total Turns:</b> 15<br>                 <b>Blind Spots:</b> 7<br>                 <small>Exercise caution at marked hazard points</small>             </div>         </div>`)[0];
+                popup_2cfca9abd0bd48eab6c9678eeae29443.setContent(html_5e26069aae6eb290acd29a82790f29ff);
+            
+        
+
+        marker_675776cc6a3705e540f510ba8210f9b6.bindPopup(popup_2cfca9abd0bd48eab6c9678eeae29443)
+        ;
+
+        
+    
+    
+            var marker_8f555056853a9808b199c26f1e7e0886 = L.marker(
+                [16.58369057, 82.0062785],
+                {}
+            ).addTo(map_de802d95e69e7297cb6bd20d1c0a27c4);
+        
+    
+            var icon_b7513e4fc6a03a4c964b3c4ce76afacf = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "flag-checkered", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_8f555056853a9808b199c26f1e7e0886.setIcon(icon_b7513e4fc6a03a4c964b3c4ce76afacf);
+        
+    
+        var popup_99b180de890c37bad8a23cbc42e7915f = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_8d0bd5f82f356ed63f2208eff66d7600 = $(`<div id="html_8d0bd5f82f356ed63f2208eff66d7600" style="width: 100.0%; height: 100.0%;">End: 11-1-5, Ashok Nagar, Gandhi Nagar, Amalapuram, Andhra Pradesh 533201, India</div>`)[0];
+                popup_99b180de890c37bad8a23cbc42e7915f.setContent(html_8d0bd5f82f356ed63f2208eff66d7600);
+            
+        
+
+        marker_8f555056853a9808b199c26f1e7e0886.bindPopup(popup_99b180de890c37bad8a23cbc42e7915f)
+        ;
+
+        
+    
+</script>
+</html>

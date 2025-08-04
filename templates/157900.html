@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html>
+<head>
+    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    
+        <script>
+            L_NO_TOUCH = false;
+            L_DISABLE_3D = false;
+        </script>
+    
+    <style>html, body {width: 100%;height: 100%;margin: 0;padding: 0;}</style>
+    <style>#map {position:absolute;top:0;bottom:0;right:0;left:0;}</style>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://netdna.bootstrapcdn.com/bootstrap/3.0.0/css/bootstrap-glyphicons.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_a8a841dea5e39dd9d1ec87c2986bfb90 {
+                    position: relative;
+                    width: 100.0%;
+                    height: 100.0%;
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            </style>
+        
+</head>
+<body>
+    
+    
+            <div style="position: fixed; 
+                        top: 10px; right: 10px; width: 150px;
+                        border:2px solid grey; z-index:9999; font-size:14px;
+                        background-color: white;
+                        padding: 10px;
+                        border-radius: 5px;">
+                <h4 style="margin-bottom: 10px;">Legend</h4>
+                <div style="margin-bottom: 5px;"><i class="fa fa-plus fa-lg" style="color:red"></i> Hospital</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-shield fa-lg" style="color:blue"></i> Police</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-gas-pump fa-lg" style="color:orange"></i> Gas Station</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-train fa-lg" style="color:purple"></i> Train Station</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-refresh fa-lg" style="color:yellow"></i> Turn</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-exclamation-triangle fa-lg" style="color:red"></i> Blind Spot</div>
+                <div style="margin-bottom: 5px;"><i class="fa fa-flag fa-lg" style="color:green"></i> Start</div>
+                <div><i class="fa fa-flag-checkered fa-lg" style="color:red"></i> End</div>
+            </div>
+        
+    
+        <div id="gps-tracking" style="
+            position: fixed; 
+            top: 10px; 
+            right: 10px; 
+            background: white; 
+            padding: 10px; 
+            border: 1px solid #ccc; 
+            z-index: 1000; 
+            font-family: Arial, sans-serif;
+        ">
+            <button id="start-tracking" style="
+                background-color: green; 
+                color: white; 
+                border: none; 
+                padding: 10px; 
+                margin-bottom: 10px;
+                cursor: pointer;
+            ">Start Tracking</button>
+            <div id="gps-status">GPS: Not Connected</div>
+            <div id="gps-coordinates"></div>
+            <div id="tracking-info"></div>
+        </div>
+        <script>
+        function initGPS() {
+            const startButton = document.getElementById('start-tracking');
+            const gpsStatus = document.getElementById('gps-status');
+            const gpsCoordinates = document.getElementById('gps-coordinates');
+            const trackingInfo = document.getElementById('tracking-info');
+            let userMarker = null;
+            let trackingStarted = false;
+            let trackingStartTime = null;
+            let totalDistance = 0;
+            let previousPosition = null;
+
+            function updateGPSMarker(lat, lon) {
+                if (!userMarker) {
+                    userMarker = L.marker([lat, lon], {
+                        icon: L.divIcon({
+                            className: 'custom-gps-marker',
+                            html: `<div style="
+                                width: 30px; 
+                                height: 30px; 
+                                background-color: green; 
+                                border-radius: 50%; 
+                                border: 3px solid white;
+                                box-shadow: 0 0 15px rgba(0,255,0,0.5);
+                            "></div>`,
+                            iconSize: [30, 30],
+                            iconAnchor: [15, 15]
+                        })
+                    }).addTo(map);
+                } else {
+                    // Calculate distance moved
+                    if (previousPosition && trackingStarted) {
+                        const distanceMoved = L.latLng([lat, lon]).distanceTo(previousPosition);
+                        totalDistance += distanceMoved;
+                    }
+                    
+                    userMarker.setLatLng([lat, lon]);
+                    previousPosition = L.latLng([lat, lon]);
+                }
+                
+                // Center map on current location
+                map.setView([lat, lon], map.getZoom());
+            }
+
+            startButton.addEventListener('click', function() {
+                if (!trackingStarted) {
+                    trackingStarted = true;
+                    trackingStartTime = new Date();
+                    startButton.textContent = 'Stop Tracking';
+                    startButton.style.backgroundColor = 'red';
+                    trackingInfo.innerHTML = 'Tracking started...';
+                } else {
+                    trackingStarted = false;
+                    const trackingDuration = (new Date() - trackingStartTime) / 1000 / 60; // minutes
+                    trackingInfo.innerHTML = `
+                        Tracking stopped<br>
+                        Duration: ${trackingDuration.toFixed(2)} minutes<br>
+                        Total Distance: ${(totalDistance / 1000).toFixed(2)} km
+                    `;
+                    startButton.textContent = 'Start Tracking';
+                    startButton.style.backgroundColor = 'green';
+                }
+            });
+
+            if ('geolocation' in navigator) {
+                navigator.geolocation.watchPosition(
+                    function(position) {
+                        const lat = position.coords.latitude;
+                        const lon = position.coords.longitude;
+                        const accuracy = position.coords.accuracy;
+
+                        updateGPSMarker(lat, lon);
+                        
+                        gpsStatus.innerHTML = 'GPS: Connected';
+                        gpsCoordinates.innerHTML = `
+                            Latitude: ${lat.toFixed(6)}<br>
+                            Longitude: ${lon.toFixed(6)}<br>
+                            Accuracy: ${accuracy.toFixed(2)} meters
+                        `;
+
+                        if (trackingStarted) {
+                            trackingInfo.innerHTML = `
+                                Tracking Active<br>
+                                Total Distance: ${(totalDistance / 1000).toFixed(2)} km
+                            `;
+                        }
+                    },
+                    function(error) {
+                        gpsStatus.innerHTML = `GPS Error: ${error.message}`;
+                        console.error('Geolocation error:', error);
+                    },
+                    {
+                        enableHighAccuracy: true,
+                        maximumAge: 30000,
+                        timeout: 27000
+                    }
+                );
+            } else {
+                gpsStatus.innerHTML = 'Geolocation not supported';
+            }
+        }
+
+        // Initialize GPS tracking after map load
+        map.whenReady(initGPS);
+        </script>
+        
+    
+        <div id="gps-tracking" style="
+            position: fixed; 
+            top: 10px; 
+            right: 10px; 
+            background: white; 
+            padding: 10px; 
+            border: 1px solid #ccc; 
+            z-index: 1000; 
+            font-family: Arial, sans-serif;
+        ">
+            <button id="start-tracking">Start Tracking</button>
+            <div id="gps-status">GPS: Disconnected</div>
+        </div>
+        <script>
+        var userMarker = null;
+        document.getElementById('start-tracking').addEventListener('click', function() {
+            if ('geolocation' in navigator) {
+                navigator.geolocation.watchPosition(function(position) {
+                    var lat = position.coords.latitude;
+                    var lon = position.coords.longitude;
+                    
+                    document.getElementById('gps-status').innerHTML = 
+                        `GPS: Active (${lat.toFixed(6)}, ${lon.toFixed(6)})`;
+                    
+                    if (!userMarker) {
+                        userMarker = L.marker([lat, lon]).addTo(map);
+                    } else {
+                        userMarker.setLatLng([lat, lon]);
+                    }
+                    
+                    map.setView([lat, lon], map.getZoom());
+                });
+            }
+        });
+        </script>
+        
+    
+            <div class="folium-map" id="map_a8a841dea5e39dd9d1ec87c2986bfb90" ></div>
+        
+</body>
+<script>
+    
+    
+            var map_a8a841dea5e39dd9d1ec87c2986bfb90 = L.map(
+                "map_a8a841dea5e39dd9d1ec87c2986bfb90",
+                {
+                    center: [16.660831, 80.564912],
+                    crs: L.CRS.EPSG3857,
+                    zoom: 12,
+                    zoomControl: true,
+                    preferCanvas: false,
+                }
+            );
+
+            
+
+        
+    
+            var tile_layer_decc4ecf2a41565db80ef33f0c7bed45 = L.tileLayer(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {"attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors", "detectRetina": false, "maxNativeZoom": 19, "maxZoom": 19, "minZoom": 0, "noWrap": false, "opacity": 1, "subdomains": "abc", "tms": false}
+            );
+        
+    
+            tile_layer_decc4ecf2a41565db80ef33f0c7bed45.addTo(map_a8a841dea5e39dd9d1ec87c2986bfb90);
+        
+    
+            var poly_line_ade96e600e5867002321ad9a6ffafd75 = L.polyline(
+                [[16.66079, 80.565], [16.66046, 80.56487], [16.66038, 80.56517], [16.66127, 80.56553], [16.66326, 80.56636], [16.66396, 80.56666], [16.66473, 80.56701], [16.66746, 80.56826], [16.66809, 80.56855], [16.66823, 80.56864], [16.66829, 80.56871], [16.66869, 80.56902], [16.66914, 80.5694], [16.66957, 80.56986], [16.66989, 80.57033], [16.67021, 80.57094], [16.67047, 80.57156], [16.67078, 80.57224], [16.67106, 80.57279], [16.67137, 80.5733], [16.67213, 80.57454], [16.67227, 80.57474], [16.67279, 80.57553], [16.67383, 80.57698], [16.67446, 80.57782], [16.67506, 80.57867], [16.67569, 80.57957], [16.67633, 80.58058], [16.67779, 80.58288], [16.67853, 80.58409], [16.67922, 80.58527], [16.68066, 80.58798], [16.68118, 80.5889], [16.68167, 80.58999], [16.68213, 80.59088], [16.68248, 80.59157], [16.68265, 80.59191], [16.68344, 80.59344], [16.68431, 80.59523], [16.68503, 80.59671], [16.68623, 80.59928], [16.68653, 80.5998], [16.68689, 80.60032], [16.68705, 80.60055], [16.68736, 80.6009], [16.68776, 80.60129], [16.68818, 80.60164], [16.68888, 80.60227], [16.68974, 80.60303], [16.69031, 80.60361], [16.69063, 80.60388], [16.69101, 80.60415], [16.69132, 80.60434], [16.69174, 80.60456], [16.69234, 80.60476], [16.69251, 80.60481], [16.69301, 80.60495], [16.69338, 80.60503], [16.69561, 80.6054], [16.69762, 80.60572], [16.69819, 80.6058], [16.69841, 80.60588], [16.69913, 80.60615], [16.69972, 80.60644], [16.69988, 80.60653], [16.70002, 80.60662], [16.70042, 80.60691], [16.70097, 80.60739], [16.70165, 80.60798], [16.70324, 80.60938], [16.70471, 80.6107], [16.70522, 80.61116], [16.70554, 80.6114], [16.70665, 80.61204], [16.70946, 80.61365], [16.71229, 80.61528], [16.71331, 80.61588], [16.7137, 80.61614], [16.71594, 80.61774], [16.71749, 80.61881], [16.71793, 80.6191], [16.71813, 80.61922], [16.71858, 80.61945], [16.71884, 80.61951], [16.71904, 80.61959], [16.71943, 80.61976], [16.7197, 80.61989], [16.7201, 80.62014], [16.72027, 80.62028], [16.72069, 80.6207], [16.7211, 80.62124], [16.72135, 80.62159], [16.72233, 80.62292], [16.72303, 80.62382], [16.72396, 80.62503], [16.72459, 80.62588], [16.72565, 80.6272], [16.72588, 80.62743], [16.72602, 80.62753], [16.72633, 80.62769], [16.72718, 80.62805], [16.72852, 80.62861], [16.7308, 80.62949], [16.73289, 80.63032], [16.73676, 80.63186], [16.74018, 80.63321], [16.74176, 80.63382], [16.74248, 80.63414], [16.74406, 80.63488], [16.74572, 80.63568], [16.74605, 80.63583], [16.74644, 80.636], [16.7468, 80.63621], [16.74751, 80.63668], [16.74757, 80.63679], [16.74771, 80.63696], [16.74792, 80.63726], [16.74808, 80.63749], [16.74854, 80.63854], [16.74872, 80.63903], [16.74902, 80.63973], [16.74953, 80.64071], [16.75018, 80.64182], [16.75076, 80.64278], [16.75112, 80.64343], [16.75184, 80.64465], [16.7523, 80.6454], [16.75258, 80.6458], [16.75286, 80.64609], [16.7531, 80.64633]],
+                {"bubblingMouseEvents": true, "color": "blue", "dashArray": null, "dashOffset": null, "fill": false, "fillColor": "blue", "fillOpacity": 0.2, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "noClip": false, "opacity": 0.8, "smoothFactor": 1.0, "stroke": true, "weight": 5}
+            ).addTo(map_a8a841dea5e39dd9d1ec87c2986bfb90);
+        
+    
+            var circle_marker_229bd9f8e76c23e61f780bdcdc152857 = L.circleMarker(
+                [16.66046, 80.56487],
+                {"bubblingMouseEvents": true, "color": "red", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "red", "fillOpacity": 0.3, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 10, "stroke": true, "weight": 3}
+            ).addTo(map_a8a841dea5e39dd9d1ec87c2986bfb90);
+        
+    
+            var marker_519d59c4c8abb9fb4b17f3cf0e4c8ae7 = L.marker(
+                [16.66046, 80.56487],
+                {}
+            ).addTo(map_a8a841dea5e39dd9d1ec87c2986bfb90);
+        
+    
+            var icon_3ef7e9b7629d341cec46e2baae64e062 = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "exclamation-triangle", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_519d59c4c8abb9fb4b17f3cf0e4c8ae7.setIcon(icon_3ef7e9b7629d341cec46e2baae64e062);
+        
+    
+        var popup_f646ab5257e6db90bbd3add76c5f6f5c = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_5c97c9440817143bdee7fff48d8e7a4f = $(`<div id="html_5c97c9440817143bdee7fff48d8e7a4f" style="width: 100.0%; height: 100.0%;">                         <div style="font-family: Arial, sans-serif;">                             <h4 style="color: red;">⚠️ BLIND SPOT WARNING ⚠️</h4>                             <b>Turn Angle:</b> 162.7°<br>                             <b>Hazard Level:</b> High<br>                             <small>Exercise extreme caution!</small>                         </div>                     </div>`)[0];
+                popup_f646ab5257e6db90bbd3add76c5f6f5c.setContent(html_5c97c9440817143bdee7fff48d8e7a4f);
+            
+        
+
+        marker_519d59c4c8abb9fb4b17f3cf0e4c8ae7.bindPopup(popup_f646ab5257e6db90bbd3add76c5f6f5c)
+        ;
+
+        
+    
+    
+            var marker_09902cf1d6ab8e5661b9ab184788e102 = L.marker(
+                [16.660831, 80.564912],
+                {}
+            ).addTo(map_a8a841dea5e39dd9d1ec87c2986bfb90);
+        
+    
+            var icon_7303b87fbaaa00cc74733f3c2ea3ddff = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "flag", "iconColor": "white", "markerColor": "green", "prefix": "fa"}
+            );
+            marker_09902cf1d6ab8e5661b9ab184788e102.setIcon(icon_7303b87fbaaa00cc74733f3c2ea3ddff);
+        
+    
+        var popup_ab9163e20a1a0363ee2d9dfb71bd8ce7 = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_582d1e4ec05dd291886c2f8ba6c2ea3e = $(`<div id="html_582d1e4ec05dd291886c2f8ba6c2ea3e" style="width: 100.0%; height: 100.0%;">             <div style="font-family: Arial, sans-serif;">                 <h4>Route Information</h4>                 <b>Start:</b> MH68+F5C, NH 30, Kadimpothavaram, Andhra Pradesh 521228, India<br>                 <b>Distance:</b> 14.1 km<br>                 <b>Duration:</b> 17 mins<br>                 <b>Total Turns:</b> 1<br>                 <b>Blind Spots:</b> 1<br>                 <small>Exercise caution at marked hazard points</small>             </div>         </div>`)[0];
+                popup_ab9163e20a1a0363ee2d9dfb71bd8ce7.setContent(html_582d1e4ec05dd291886c2f8ba6c2ea3e);
+            
+        
+
+        marker_09902cf1d6ab8e5661b9ab184788e102.bindPopup(popup_ab9163e20a1a0363ee2d9dfb71bd8ce7)
+        ;
+
+        
+    
+    
+            var marker_ebc90a82129ffda0de71557d6d10e22c = L.marker(
+                [16.7529633, 80.6465292],
+                {}
+            ).addTo(map_a8a841dea5e39dd9d1ec87c2986bfb90);
+        
+    
+            var icon_31ccb12ee9be7ca464ccc9813730394c = L.AwesomeMarkers.icon(
+                {"extraClasses": "fa-rotate-0", "icon": "flag-checkered", "iconColor": "white", "markerColor": "red", "prefix": "fa"}
+            );
+            marker_ebc90a82129ffda0de71557d6d10e22c.setIcon(icon_31ccb12ee9be7ca464ccc9813730394c);
+        
+    
+        var popup_d007ff8d60efe0261ec837fca6a23c7a = L.popup({"maxWidth": "100%"});
+
+        
+            
+                var html_28efc84117c88f36399a5019076e7fbf = $(`<div id="html_28efc84117c88f36399a5019076e7fbf" style="width: 100.0%; height: 100.0%;">End: QJ3W+8PQ, 521230, beside bharat gas company, Mylavaram, Andhra Pradesh 521230, India</div>`)[0];
+                popup_d007ff8d60efe0261ec837fca6a23c7a.setContent(html_28efc84117c88f36399a5019076e7fbf);
+            
+        
+
+        marker_ebc90a82129ffda0de71557d6d10e22c.bindPopup(popup_d007ff8d60efe0261ec837fca6a23c7a)
+        ;
+
+        
+    
+</script>
+</html>
